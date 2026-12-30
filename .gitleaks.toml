@@ -1,0 +1,11 @@
+title = "essens-yoga-pilates"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Browser localStorage key names, not credentials"
+regexTarget = "match"
+regexes = [
+  '''(?:OFFERED_)?KEY = "essensyoga\.[a-z0-9.-]+"''',
+]
