@@ -3,3 +3,19 @@ dist/
 .DS_Store
 *.log
 uploads/
+
+# Local environment and secret material
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Agent local config and transcripts
+.claude/settings.local.json
+.cursor/
+.codex/
+.mcp.json
+mcp.json
+*.jsonl
