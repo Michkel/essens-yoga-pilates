@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdirSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
@@ -22,12 +22,19 @@ function serviceWorker(): Plugin {
     apply: "build",
     closeBundle() {
       const dist = join(root, "dist");
-      const assets = walk(dist)
-        .map((file) => `/${relative(dist, file).split("\\").join("/")}`)
-        .filter((file) => file !== "/sw.js")
+      const files = walk(dist)
+        .filter((file) => relative(dist, file).split("\\").join("/") !== "sw.js")
         .sort();
-      const hash = createHash("sha256").update(assets.join("\n")).digest("hex").slice(0, 10);
-      const source = `const CACHE = "essens-yoga-${hash}";
+      const assets = files.map((file) => `/${relative(dist, file).split("\\").join("/")}`);
+      const hash = createHash("sha256");
+      for (const file of files) {
+        hash.update(relative(dist, file).split("\\").join("/"));
+        hash.update("\0");
+        hash.update(readFileSync(file));
+        hash.update("\0");
+      }
+      const version = hash.digest("hex").slice(0, 12);
+      const source = `const CACHE = "essens-yoga-${version}";
 const ASSETS = ${JSON.stringify(assets)};
 
 self.addEventListener("install", (event) => {
@@ -47,28 +54,39 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
   event.respondWith(handle(request));
 });
 
 async function handle(request) {
   const cache = await caches.open(CACHE);
+  const url = new URL(request.url);
   if (request.mode === "navigate") {
     try {
       const fresh = await fetch(request);
-      cache.put("/index.html", fresh.clone());
+      if (fresh.ok) cache.put("/index.html", fresh.clone());
       return fresh;
     } catch {
       const cached = await cache.match("/index.html");
       return cached || Response.error();
     }
   }
-  const cached = await cache.match(request);
-  if (cached) return cached;
-  const fresh = await fetch(request);
-  if (new URL(request.url).origin === self.location.origin && fresh.ok) {
-    cache.put(request, fresh.clone());
+  if (url.pathname.startsWith("/assets/")) {
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    const fresh = await fetch(request);
+    if (fresh.ok) cache.put(request, fresh.clone());
+    return fresh;
   }
-  return fresh;
+  try {
+    const fresh = await fetch(request);
+    if (fresh.ok) cache.put(request, fresh.clone());
+    return fresh;
+  } catch {
+    const cached = await cache.match(request);
+    return cached || Response.error();
+  }
 }
 `;
       writeFileSync(join(dist, "sw.js"), source);
