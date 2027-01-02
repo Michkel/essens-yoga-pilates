@@ -711,7 +711,21 @@ function esc(value: string): string {
 }
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => undefined);
-  });
+  const registerWorker = () => {
+    navigator.serviceWorker
+      .register("/sw.js", { updateViaCache: "none" })
+      .then((registration) => {
+        const refresh = () => {
+          registration.update().catch(() => undefined);
+        };
+        refresh();
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") refresh();
+        });
+        window.addEventListener("pageshow", refresh);
+      })
+      .catch(() => undefined);
+  };
+  if (document.readyState === "complete") registerWorker();
+  else window.addEventListener("load", registerWorker);
 }
